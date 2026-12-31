@@ -7,11 +7,7 @@ ports:
   - "10250/tcp" # Metrics
   - "30000-32767/tcp"  # typical NodePort range, optional but common
 
-k3s_service_file_src: "k3s.server.service.j2"
-k3s_args: >
-  --cluster-init
-  --token my-secret-token
-  --node-name {{ ansible_hostname }}
-  --node-ip {{server_node_ip}}
-  --disable traefik
-  --write-kubeconfig-mode=644
+# More than one server, so the first one starts embedded etcd.
+k3s_cluster_init: true
+k3s_config:
+  disable: [traefik]

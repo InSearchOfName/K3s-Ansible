@@ -12,12 +12,16 @@
     name: firewalld
     state: restarted
 
-- name: Enable and start K3s service
+- name: Reload sshd
   service:
-    name: k3s
-    enabled: true
-    state: started
+    name: "{{ 'ssh' if ansible_os_family == 'Debian' else 'sshd' }}"
+    state: reloaded
 
-- name: Reload systemd daemon
+- name: Restart k3s
   systemd:
-    daemon_reload: yes
+    name: k3s
+    state: restarted
+    daemon_reload: true
+
+- name: Reboot the system
+  reboot:
