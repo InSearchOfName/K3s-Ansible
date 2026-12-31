@@ -1,3 +1,21 @@
 #SPDX-License-Identifier: MIT-0
 ---
 # defaults file for roles/k3s
+k3s_version: v1.37.4+k3s1
+k3s_install_path: /usr/local/bin/k3s
+k3s_service_file_src: "{{ 'k3s.agent.service.j2' if 'agents' in group_names else 'k3s.server.service.j2' }}"
+k3s_service_file_dest: /etc/systemd/system/k3s.service
+
+# The address other nodes reach this one on (a private network, if there is one).
+k3s_node_ip: "{{ ansible_default_ipv4.address }}"
+# Embedded etcd, only needed for more than one server. One server uses SQLite (k3s can switch later).
+k3s_cluster_init: false
+# Open the k3s ports with firewalld. Turn off where a cloud firewall does that job.
+k3s_firewalld: true
+ports: []
+
+# Any other k3s flags for this host, as keys of /etc/rancher/k3s/config.yaml
+# (https://docs.k3s.io/installation/configuration#configuration-file). Wins over the role's own keys.
+k3s_config: {}
+# Written to /etc/rancher/k3s/registries.yaml when set (https://docs.k3s.io/installation/private-registry).
+k3s_registries: {}

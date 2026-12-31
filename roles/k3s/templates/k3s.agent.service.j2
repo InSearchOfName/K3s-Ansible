@@ -3,7 +3,7 @@ Description=Lightweight Kubernetes Agent
 After=network.target
 
 [Service]
-ExecStart=/usr/local/bin/k3s agent {{ k3s_args }}
+ExecStart={{ k3s_install_path }} agent
 Restart=on-failure
 LimitNOFILE=1048576
 
