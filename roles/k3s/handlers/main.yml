@@ -1,4 +1,4 @@
-#SPDX-License-Identifier: MIT-0
+# SPDX-License-Identifier: MIT
 ---
 # handlers file for roles/k3s
 - name: Enable and start firewalld service

@@ -88,7 +88,7 @@ Changing any of them restarts K3s on the next run. Node labels and taints only a
 
 ## License
 
-MIT-0
+MIT, see [LICENSE](LICENSE). The software this playbook installs or needs keeps its own licence; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## Author
 
