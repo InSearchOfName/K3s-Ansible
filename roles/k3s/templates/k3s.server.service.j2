@@ -3,7 +3,7 @@ Description=Lightweight Kubernetes Server
 After=network.target
 
 [Service]
-ExecStart=/usr/local/bin/k3s server {{ k3s_args }}
+ExecStart={{ k3s_install_path }} server
 Restart=on-failure
 LimitNOFILE=1048576
 

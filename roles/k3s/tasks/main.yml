@@ -1,40 +1,62 @@
 #SPDX-License-Identifier: MIT-0
 ---
 # tasks file for roles/k3s
-- name: update packages
-  package:
-    name: "*"
-    state: latest
-
-- name: install firewalld
-  package:
-    name: firewalld
+- name: install unattended-upgrades
+  apt:
+    name: unattended-upgrades
     state: present
-  notify: Enable and start firewalld service
+    update_cache: true
+    cache_valid_time: 3600
+  when: ansible_os_family == "Debian"
 
-- name: add cidr for pods
-  firewalld:
-    zone: trusted
-    state: enabled
-    source: 10.42.0.0/16
-    permanent: true
-  notify: Restart firewalld service
+- name: turn on daily security updates
+  copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+    mode: '0644'
+  when: ansible_os_family == "Debian"
 
-- name: add cidr for services
-  firewalld:
-    zone: trusted
-    state: enabled
-    source: 10.43.0.0/16
-    permanent: true
-  notify: Restart firewalld service
+- name: allow SSH keys only
+  copy:
+    dest: /etc/ssh/sshd_config.d/00-no-passwords.conf
+    content: "PasswordAuthentication no\n"
+    mode: '0644'
+  notify: Reload sshd
 
-- name: add ports to firewalld
-  firewalld:
-    port: "{{ item }}"
-    permanent: true
-    state: enabled
-  loop: "{{ ports }}"
-  notify: Restart firewalld service
+- name: firewalld
+  when: k3s_firewalld
+  block:
+    - name: install firewalld
+      package:
+        name: firewalld
+        state: present
+      notify: Enable and start firewalld service
+
+    - name: add cidr for pods
+      firewalld:
+        zone: trusted
+        state: enabled
+        source: 10.42.0.0/16
+        permanent: true
+      notify: Restart firewalld service
+
+    - name: add cidr for services
+      firewalld:
+        zone: trusted
+        state: enabled
+        source: 10.43.0.0/16
+        permanent: true
+      notify: Restart firewalld service
+
+    - name: add ports to firewalld
+      firewalld:
+        port: "{{ item }}"
+        permanent: true
+        state: enabled
+      loop: "{{ ports }}"
+      notify: Restart firewalld service
 
 - name: Disable nm-cloud-setup.service
   ansible.builtin.systemd:
@@ -42,6 +64,7 @@
     enabled: no
     state: stopped
   ignore_errors: yes
+  when: ansible_os_family == "RedHat"
   notify: Reboot the system
 
 - name: Disable nm-cloud-setup.timer
@@ -50,20 +73,58 @@
     enabled: no
     state: stopped
   ignore_errors: yes
+  when: ansible_os_family == "RedHat"
   notify: Reboot the system
 
 - name: download k3s
   get_url:
-    url: "{{ k3s_download_url }}"
+    url: "https://github.com/k3s-io/k3s/releases/download/{{ k3s_version | urlencode }}/k3s"
+    checksum: "sha256:https://github.com/k3s-io/k3s/releases/download/{{ k3s_version | urlencode }}/sha256sum-amd64.txt"
     dest: "{{ k3s_install_path }}"
     mode: '0755'
+  notify: Restart k3s
+
+- name: create k3s config directory
+  file:
+    path: /etc/rancher/k3s
+    state: directory
+    mode: '0755'
+
+# Joining nodes get the first server's address and token from the playbook; the first server generates its own token.
+- name: write k3s config
+  copy:
+    dest: /etc/rancher/k3s/config.yaml
+    content: >-
+      {{ {'node-name': inventory_hostname, 'node-ip': k3s_node_ip,
+          'kubelet-arg': ['container-log-max-size=10Mi', 'container-log-max-files=3']}
+         | combine({'secrets-encryption': true} if 'agents' not in group_names else {})
+         | combine({'cluster-init': true} if k3s_cluster_init else {})
+         | combine({'server': 'https://' ~ server_node_ip ~ ':6443', 'token': k3s_node_token} if k3s_node_token is defined else {})
+         | combine(k3s_config) | to_nice_yaml }}
+    mode: '0600'
+  notify: Restart k3s
+
+- name: write k3s registries
+  copy:
+    dest: /etc/rancher/k3s/registries.yaml
+    content: "{{ k3s_registries | to_nice_yaml }}"
+    mode: '0600'
+  when: k3s_registries | length > 0
+  notify: Restart k3s
 
 - name: create k3s service file
   template:
     src: "{{ k3s_service_file_src }}"
     dest: "{{ k3s_service_file_dest }}"
     mode: '0644'
-  notify:
-    - Reload systemd daemon
-    - Enable and start K3s service
+  notify: Restart k3s
 
+- name: apply changes before the token is read
+  meta: flush_handlers
+
+- name: enable and start k3s
+  systemd:
+    name: k3s
+    enabled: true
+    state: started
+    daemon_reload: true
