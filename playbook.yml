@@ -1,11 +1,5 @@
 ---
 - hosts: mainserver
-  tasks:
-    - name: Set server_node_ip fact dynamically
-      set_fact:
-        server_node_ip: "{{ hostvars[inventory_hostname]['ansible_env'].SSH_CONNECTION.split(' ')[2] }}"
-
-- hosts: mainserver
   become: true
   roles:
     - k3s
@@ -23,13 +17,13 @@
     - name: Set global fact for node token
       set_fact:
         k3s_node_token: "{{ k3s_token_raw['content'] | b64decode | trim }}"
-      delegate_to: localhost
-      run_once: true
+      no_log: true
 
 - hosts: servers:agents
   become: true
   roles:
     - k3s
   vars:
-    k3s_node_token: "{{ hostvars['mainserver']['k3s_node_token'] }}"
-    server_node_ip: "{{ hostvars['mainserver']['server_node_ip'] }}"
+    first_server: "{{ groups['mainserver'][0] }}"
+    k3s_node_token: "{{ hostvars[first_server]['k3s_node_token'] }}"
+    server_node_ip: "{{ hostvars[first_server]['k3s_node_ip'] | default(hostvars[first_server]['ansible_host']) }}"

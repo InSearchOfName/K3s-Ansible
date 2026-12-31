@@ -6,8 +6,10 @@ This project provides an Ansible-based automation for deploying and configuring 
 
 - Automated installation of K3s on server and agent nodes
 - Dynamic retrieval and distribution of cluster join tokens
-- Firewall configuration using firewalld for required Kubernetes ports and CIDRs
-- Systemd service management for K3s and firewalld
+- A pinned K3s version, checked against the release's SHA-256 sums
+- K3s flags in `/etc/rancher/k3s/config.yaml`, built from variables; no token in the repo (the first server generates it)
+- Secrets encrypted at rest, kubeconfig readable by root only, container logs capped at 3 × 10 MB
+- Optional firewalld rules for the Kubernetes ports and CIDRs (`k3s_firewalld`), daily security updates on Debian, SSH keys only
 - Customizable via group and host variables
 
 ## Project Structure
@@ -65,14 +67,24 @@ k3s/
 
 ## Requirements
 
-- Ansible 2.9+
+- Ansible 2.9+ with the `ansible.posix` collection
 - SSH access to all nodes
 - Sudo privileges on target machines
 
 ## Customization
 
-- Modify `roles/k3s/templates/` for custom systemd service files.
-- Adjust firewall rules and K3s arguments in `group_vars` as needed.
+`inventory/` is an example (a lab with three servers and two agents). Keep a real inventory outside this public repo and point `-i` at it; its `group_vars/` and `host_vars/` are read from next to it.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `k3s_version` | see `roles/k3s/defaults/main.yml` | K3s release to install |
+| `k3s_node_ip` | the default IPv4 | Address other nodes reach this one on |
+| `k3s_cluster_init` | `false` | Embedded etcd on the first server; only needed for more than one server |
+| `k3s_firewalld` | `true` | Open `ports` with firewalld; turn off behind a cloud firewall |
+| `k3s_config` | `{}` | Any other K3s flags, as `config.yaml` keys (`node-label`, `node-taint`, `flannel-iface`, `disable`, ...) |
+| `k3s_registries` | `{}` | Written to `/etc/rancher/k3s/registries.yaml` when set |
+
+Changing any of them restarts K3s on the next run. Node labels and taints only apply when a node first joins.
 
 ## License
 
